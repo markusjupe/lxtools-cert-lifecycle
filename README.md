@@ -13,12 +13,12 @@ It reads all certificates from the filestore, resolves where each one is used (c
 - **Runs on:** BIG-IP with iApps LX / restnoded, opened from *Applications LX*
 - **Uses:** the existing GUI session of the logged-in user. No separate login, no stored credentials
 - **Does not change the BIG-IP configuration.** Renewal commands are generated for review only.
-- **Status:** version 1.1.0, tested against a simulated iControl REST API with a lab PKI. Not yet tested on a real BIG-IP
+- **Status:** version 1.0.0, tested against a simulated iControl REST API with a lab PKI. Not yet tested on a real BIG-IP
 
 | | |
 |---|---|
-| Version | 1.1.0 |
-| Package | `lxtools-cert-lifecycle-1.1.0-1.noarch.rpm` |
+| Version | 1.0.0 |
+| Package | `lxtools-cert-lifecycle-1.0.0-1.noarch.rpm` |
 | Type | iApps LX / iControl LX extension (presentation + Node.js worker) |
 | User interface | English, embedded in the BIG-IP GUI (iApps › Application Services › Applications LX) |
 | Authentication | existing session of the BIG-IP GUI (no separate login) |
@@ -103,11 +103,11 @@ https://<bigip>/iapps/lxtools-cert-lifecycle/index.html     ← presentation (st
 
 ### Option B – CLI
 ```bash
-scp lxtools-cert-lifecycle-1.1.0-1.noarch.rpm root@<bigip>:/var/config/rest/downloads/
+scp lxtools-cert-lifecycle-1.0.0-1.noarch.rpm root@<bigip>:/var/config/rest/downloads/
 
 curl -sku admin -H "Content-Type: application/json" -X POST \
   https://localhost/mgmt/shared/iapp/package-management-tasks \
-  -d '{"operation":"INSTALL","packageFilePath":"/var/config/rest/downloads/lxtools-cert-lifecycle-1.1.0-1.noarch.rpm"}'
+  -d '{"operation":"INSTALL","packageFilePath":"/var/config/rest/downloads/lxtools-cert-lifecycle-1.0.0-1.noarch.rpm"}'
 
 curl -sku admin https://localhost/mgmt/shared/iapp/package-management-tasks/<id>   # expect "FINISHED"
 curl -sku admin https://localhost/mgmt/shared/lxtools/cert-lifecycle                       # expect "verify": true
@@ -124,7 +124,7 @@ curl -sku admin -X DELETE https://localhost/mgmt/shared/lxtools/cert-lifecycle
 # remove the package
 curl -sku admin -H "Content-Type: application/json" -X POST \
   https://localhost/mgmt/shared/iapp/package-management-tasks \
-  -d '{"operation":"UNINSTALL","packageName":"lxtools-cert-lifecycle-1.1.0-1.noarch"}'
+  -d '{"operation":"UNINSTALL","packageName":"lxtools-cert-lifecycle-1.0.0-1.noarch"}'
 ```
 
 **HA:** the package is not distributed by config sync. Install it on each peer (the data shown is identical after sync).

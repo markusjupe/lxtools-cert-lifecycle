@@ -1,6 +1,6 @@
 Summary: LXTools Certificate Lifecycle - Certificate expiry, chain & SSL profile mapping (iApps LX package)
 Name: lxtools-cert-lifecycle
-Version: 1.1.0
+Version: 1.0.0
 Release: 1
 BuildArch: noarch
 Group: Development/Tools

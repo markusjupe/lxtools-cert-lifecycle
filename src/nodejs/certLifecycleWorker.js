@@ -1,5 +1,5 @@
 /*
- * LXTools Certificate Lifecycle - iControl LX worker (v1.1.0)
+ * LXTools Certificate Lifecycle - iControl LX worker (v1.0.0)
  * Authored by Markus Jupe - for lab / debug use only
  *
  * Endpoint: /mgmt/shared/lxtools/cert-lifecycle
@@ -22,7 +22,7 @@ var fs = require("fs");
 var childProcess = require("child_process");
 var url = require("url");
 
-var VERSION = "1.1.0";
+var VERSION = "1.0.0";
 var BLOCK_NAME = "LXTools Certificate Lifecycle";
 var PRESENTATION = "https://localhost/iapps/lxtools-cert-lifecycle/index.html";
 var NOOP_PROCESSOR = "https://localhost/mgmt/shared/iapp/processors/noop";
