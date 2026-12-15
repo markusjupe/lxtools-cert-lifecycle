@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LXTools Certificate Lifecycle</title>
+<style>
+  /* Palette aligned with the BIG-IP Configuration utility (same as TMOS sys db Explorer) */
+  :root{
+    --top:#748495; --top2:#788899;
+    --crumb:#525d69; --yellow:#ffcc00;
+    --bar:#deddd9; --subtab:#666666;
+    --nav:#d6d5d1; --page:#eae9e5; --white:#ffffff;
+    --th1:#dddcd9; --th2:#c4c2be; --line:#c5c4c2; --border:#999999;
+    --text:#333333; --muted:#666666; --link:#3366cc;
+    --btn:#e2e2df; --btnline:#a3a3a1; --ok:#48c742;
+    --warn:#b7791f; --warnbg:#fff4cc; --bad:#c0392b; --badbg:#fde8e6;
+    --info:#2f5f9e; --infobg:#e8f0fb;
+    --sel:#fff8d6; --hover:#f4f3f0;
+    --mono: Consolas, "Courier New", ui-monospace, monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--page);color:var(--text);
+    font:13px/1.45 Verdana, Tahoma, "Segoe UI", Arial, sans-serif}
+  a{color:var(--link);text-decoration:none} a:hover{text-decoration:underline}
+
+  .topbar{background:linear-gradient(var(--top2),var(--top));color:#fff;padding:8px 14px;
+    display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+  .topbar h1{font-size:15px;margin:0;font-weight:bold}
+  .crumb{background:var(--crumb);color:#fff;padding:6px 14px;font-weight:bold;display:flex;gap:8px;align-items:center}
+  .crumb .t{color:var(--yellow)}
+  .crumb .mode{margin-left:auto;font-size:11px;padding:1px 8px;border-radius:3px;background:#3d464f;color:var(--yellow)}
+  .crumb .mode.live{color:#7ee07a} .crumb .mode.import{color:#9cc7ff}
+  .subbar{background:var(--bar);border-bottom:1px solid var(--border);padding:0 14px;display:flex;gap:2px}
+  .subbar button{background:var(--subtab);color:#fff;border:0;border-radius:0;padding:7px 14px;
+    border-bottom:3px solid transparent;font:inherit;cursor:pointer}
+  .subbar button.active{border-bottom-color:var(--yellow)}
+  .subbar button:hover{background:#5a5a5a}
+  .subbar button.right{margin-left:auto}
+
+  .banner{padding:6px 14px;font-size:12px;border-bottom:1px solid var(--border)}
+  .banner.demo{background:var(--warnbg);color:#6b4e00}
+  .banner.write{background:var(--badbg);color:var(--bad)}
+
+  main{display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:start}
+  @media (max-width:1000px){main{grid-template-columns:1fr}}
+  section{padding:12px 14px}
+  .panel{background:var(--white);border:1px solid var(--border);margin-bottom:12px}
+  .panel>h2{margin:0;font-size:12px;font-weight:bold;padding:6px 10px;
+    background:linear-gradient(var(--th1),var(--th2));border-bottom:1px solid var(--border)}
+  .panel .body{padding:10px}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+  input[type=text],input[type=number],input[type=search],select,textarea{
+    background:#fff;color:var(--text);border:1px solid var(--border);border-radius:0;padding:4px 6px;font:inherit}
+  input[type=search]{min-width:200px;flex:1}
+  input[type=number]{width:80px}
+  textarea{width:100%;min-height:170px;font-family:var(--mono);font-size:12px}
+  button{background:var(--btn);color:var(--text);border:1px solid var(--btnline);border-radius:2px;
+    padding:4px 12px;font:inherit;cursor:pointer}
+  button:hover{background:#f0f0ee}
+  button.primary{background:#fff3bf;border-color:#c9a400;font-weight:bold}
+  button.small{padding:1px 8px;font-size:11px}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .topbar button{background:#5f6e7d;color:#fff;border-color:#4d5a67}
+  .topbar button:hover{background:#6c7c8c}
+  label.chk{display:flex;gap:5px;align-items:center;font-size:12px;user-select:none}
+  .stats{color:var(--muted);font-size:11px;margin:2px 0 6px}
+
+  /* KPI strip + timeline */
+  .kpis{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:10px}
+  @media (max-width:1300px){.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .kpi{background:#fff;border:1px solid var(--border);border-left:5px solid var(--line);padding:6px 9px;cursor:pointer;text-align:left;border-radius:0}
+  .kpi:hover{background:var(--hover)}
+  .kpi.on{background:var(--sel);outline:1px solid #c9a400}
+  .kpi .n{font-size:20px;font-weight:bold;line-height:1.2;display:block}
+  .kpi .l{font-size:11px;color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi.k-exp{border-left-color:#7d1f15} .kpi.k-crit{border-left-color:var(--bad)}
+  .kpi.k-warn{border-left-color:#e0a526} .kpi.k-note{border-left-color:#6d93cf}
+  .kpi.k-ok{border-left-color:var(--ok)} .kpi.k-unused{border-left-color:#999} .kpi.k-chain{border-left-color:#8e44ad}
+  .timeline{display:flex;align-items:flex-end;gap:4px;height:92px;padding:4px 2px 0}
+  .tl-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;cursor:pointer;min-width:0}
+  .tl-col:hover .tl-lbl{color:var(--link)}
+  .tl-bar{width:100%;max-width:42px;display:flex;flex-direction:column-reverse}
+  .tl-bar i{display:block;width:100%}
+  .tl-use{background:#6d8cb5} .tl-free{background:#c9c8c4} .tl-exp{background:var(--bad)}
+  .tl-n{font-size:10px;color:var(--muted);height:13px}
+  .tl-lbl{font-size:10px;color:var(--muted);white-space:nowrap;margin-top:2px}
+  .legend{font-size:11px;color:var(--muted);display:flex;gap:12px;margin-top:4px}
+  .legend i{display:inline-block;width:10px;height:10px;margin-right:4px;vertical-align:-1px}
+
+  .tablewrap{overflow:auto;border:1px solid var(--border);background:#fff;max-height:620px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th,td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  th{position:sticky;top:0;background:linear-gradient(var(--th1),var(--th2));font-weight:bold;cursor:pointer;
+    white-space:nowrap;border-right:1px solid var(--line);z-index:1}
+  th.nosort{cursor:default}
+  tr:hover td{background:var(--hover)}
+  tr.sel td{background:var(--sel)}
+  td.name{font-family:var(--mono);overflow-wrap:anywhere;color:var(--link)}
+  td.mono,td.val{font-family:var(--mono);overflow-wrap:anywhere}
+  td.num{text-align:right;font-family:var(--mono);white-space:nowrap}
+  td.nowrap{white-space:nowrap}
+  .badge{display:inline-block;font-size:10px;padding:0 6px;border-radius:2px;margin:0 3px 2px 0;
+    border:1px solid var(--line);background:#f5f5f3;color:var(--muted);white-space:nowrap}
+  .s-expired{color:#fff;background:#7d1f15;border-color:#7d1f15}
+  .s-critical,.f-bad{color:var(--bad);border-color:#e7a39b;background:var(--badbg)}
+  .s-warning,.f-warn{color:var(--warn);border-color:#e3c46d;background:var(--warnbg)}
+  .s-notice,.f-info{color:var(--info);border-color:#a9bfe8;background:var(--infobg)}
+  .s-ok,.f-ok{color:#2d7d2a;border-color:#9fd69c;background:#eef9ed}
+  .b-bundle{color:#6b3fa0;border-color:#c7b0e3}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:5px}
+
+  aside{padding:12px 14px 12px 0}
+  @media (max-width:1000px){aside{padding:0 14px 12px}}
+  .kv{display:grid;grid-template-columns:100px 1fr;gap:3px 8px;font-size:12px}
+  .kv>div:nth-child(odd){color:var(--muted)}
+  h3{font-size:11px;margin:12px 0 4px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .mono{font-family:var(--mono);word-break:break-all}
+  .muted{color:var(--muted)}
+  .row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
+  .err{color:var(--bad);font-size:12px;margin-top:6px}
+  .note{font-size:11px;color:var(--muted);margin-top:8px}
+  .finding{display:flex;gap:6px;align-items:flex-start;font-size:12px;padding:2px 0}
+  .finding .badge{flex:none;margin-top:1px;min-width:38px;text-align:center}
+  .usage{border-top:1px dashed var(--line);padding:6px 0;font-size:12px}
+  .usage:first-child{border-top:0}
+  .usage .hd{display:flex;justify-content:space-between;gap:6px;align-items:center}
+  .vslist{color:var(--muted);font-size:11px;font-family:var(--mono);word-break:break-all}
+  .up-item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line);font-size:12px;cursor:pointer}
+  .up-item:hover{background:var(--hover)}
+  .up-item .mono{flex:1;min-width:0}
+  pre{background:#fafaf8;border:1px solid var(--line);padding:8px;font:11px/1.4 var(--mono);
+    white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto;margin:8px 0 0}
+  .vres{border:1px solid var(--line);background:#fafaf8;padding:6px 8px;margin-top:6px;font-size:12px}
+  .vres{overflow:hidden}
+  .vres table{font-size:11px;margin-top:4px;table-layout:fixed}
+  .vres td,.vres th{padding:3px 5px;overflow-wrap:anywhere}
+  dialog{background:var(--page);color:var(--text);border:1px solid var(--border);padding:0;width:min(720px,94vw)}
+  dialog>h2{margin:0;font-size:13px;padding:7px 12px;background:var(--crumb);color:var(--yellow)}
+  dialog .body{padding:12px}
+  dialog{position:fixed;top:40px;margin:0 auto;max-height:80%;overflow:auto}
+  html.embedded dialog{position:absolute}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  .log{font:11px/1.4 var(--mono);color:var(--muted);max-height:160px;overflow:auto}
+  .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  fieldset{border:1px solid var(--line);margin:0;padding:8px 10px;background:#fff}
+  legend{font-weight:bold;font-size:12px;padding:0 4px}
+  fieldset label{display:flex;gap:6px;align-items:center;margin:3px 0;font-size:12px}
+  .infopanel{font-size:13px;line-height:1.5}
+  .infopanel p{margin:6px 0}
+  .infopanel b{color:#1b3358}
+  .infopanel ul{margin:4px 0 8px 18px;padding:0}
+  .hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <h1>LXTools Certificate Lifecycle</h1>
+  <div class="row" style="margin:0">
+    <button id="btnReload">Reload from device</button>
+    <button id="btnThresholds">Thresholds</button>
+    <button id="btnImport">Import</button>
+    <button id="btnPopout" class="hidden" title="Open outside the BIG-IP GUI frame">Open in new tab &#x2197;</button>
+  </div>
+</div>
+<div class="crumb">iApps &#x203A;&#x203A; <span class="t">Certificate Lifecycle : <span id="crumbView">Certificates</span></span>
+  <span id="hostInfo" style="font-weight:normal;font-size:12px;margin-left:10px"></span>
+  <span id="modeBadge" class="mode">&#x2026;</span></div>
+<div class="subbar">
+  <button data-view="certs" class="active">Certificates</button>
+  <button data-view="profiles">SSL Profiles</button>
+  <button data-view="export">Export</button>
+  <button data-view="info" class="right">Info</button>
+</div>
+<div id="sessBanner" class="banner write hidden"></div>
+<div id="importBanner" class="banner demo hidden">Imported data: values are shown from an export file, not from this device. Days left are calculated against today. Deep verify is disabled. Use &#x201C;Reload from device&#x201D; to return to live data.</div>
+
+<main id="viewMain">
+  <section>
+    <!-- ===================== CERTIFICATES VIEW ===================== -->
+    <div id="viewCerts">
+      <div class="kpis" id="kpis"></div>
+      <div class="panel"><h2>Expiry timeline &#x2013; next 12 months <span class="muted" style="font-weight:normal">(certificates, bundles excluded)</span></h2>
+        <div class="body" style="padding:6px 10px 8px">
+          <div class="timeline" id="timeline"></div>
+          <div class="legend"><span><i class="tl-exp"></i>expired</span><span><i class="tl-use"></i>in use</span><span><i class="tl-free"></i>not referenced</span></div>
+        </div></div>
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="filter certificates (name, CN, SAN, issuer)&#x2026;">
+        <select id="part"><option value="">All partitions</option></select>
+        <select id="fStat">
+          <option value="">All states</option>
+          <option value="expired">Expired</option>
+          <option value="crit">Expiring &#x2264; critical</option>
+          <option value="warn">Expiring &#x2264; warning</option>
+          <option value="note">Expiring &#x2264; notice</option>
+          <option value="ok">Valid beyond notice</option>
+          <option value="unused">Not referenced</option>
+          <option value="chain">Chain / config issues</option>
+        </select>
+        <label class="chk"><input id="fUse" type="checkbox"> in use only</label>
+        <label class="chk"><input id="fBundle" type="checkbox"> show bundles</label>
+      </div>
+      <div class="stats" id="stats"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr>
+            <th data-sort="fullPath">Certificate</th>
+            <th data-sort="cn">Common name</th>
+            <th data-sort="issuerCn">Issuer</th>
+            <th data-sort="exp">Expires</th>
+            <th data-sort="days">Days</th>
+            <th data-sort="keyLabel">Key</th>
+            <th data-sort="useCount">Used by</th>
+            <th class="nosort">Status</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===================== PROFILES VIEW ===================== -->
+    <div id="viewProfiles" class="hidden">
+      <div class="toolbar">
+        <input id="pq" type="search" placeholder="filter profiles (name, certificate, chain, SNI, virtual server)&#x2026;">
+        <select id="pType">
+          <option value="">All types</option>
+          <option value="client-ssl">Client SSL</option>
+          <option value="server-ssl">Server SSL</option>
+          <option value="monitor">HTTPS monitor</option>
+        </select>
+        <select id="pSev">
+          <option value="">All results</option>
+          <option value="bad">Errors</option>
+          <option value="warn">Errors + warnings</option>
+          <option value="okonly">No findings</option>
+        </select>
+        <label class="chk"><input id="pVs" type="checkbox"> attached to virtual server only</label>
+      </div>
+      <div class="stats" id="pstats"></div>
+      <div class="tablewrap" style="max-height:760px">
+        <table>
+          <thead><tr>
+            <th data-psort="fullPath">Profile / object</th>
+            <th data-psort="type">Type</th>
+            <th data-psort="entry">Entry</th>
+            <th data-psort="cert">Certificate</th>
+            <th data-psort="chain">Chain</th>
+            <th data-psort="exp">Expires</th>
+            <th data-psort="vsCount">Virtual servers</th>
+            <th data-psort="sev">Chain check</th>
+          </tr></thead>
+          <tbody id="ptbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="panel"><h2>Details</h2><div class="body" id="detail">
+      <span class="muted">Select a certificate or profile to see details, usage, chain analysis and renewal steps.</span></div></div>
+    <div class="panel"><h2>Next expirations <span class="muted" style="font-weight:normal">(in use)</span></h2><div class="body" id="upcoming"><span class="muted">No data.</span></div></div>
+    <div class="panel"><h2>Activity log</h2><div class="body"><div id="log" class="log"></div></div></div>
+  </aside>
+</main>
+
+<!-- ======================== EXPORT VIEW ======================== -->
+<div id="viewExport" class="hidden" style="padding:12px 14px">
+  <div class="panel"><h2>Export certificate inventory</h2><div class="body">
+    <div class="opts">
+      <fieldset><legend>Scope</legend>
+        <label><input type="radio" name="xScope" value="all" checked> All certificates</label>
+        <label><input type="radio" name="xScope" value="view"> Current filter (Certificates view)</label>
+        <label><input type="radio" name="xScope" value="note"> Expired or expiring &#x2264; notice</label>
+        <label><input type="radio" name="xScope" value="used"> In use only</label>
+        <label><input type="radio" name="xScope" value="unused"> Not referenced only</label>
+      </fieldset>
+      <fieldset><legend>Format</legend>
+        <label><input type="radio" name="xFmt" value="csv" checked> CSV &#x2013; certificates (Excel, semicolon)</label>
+        <label><input type="radio" name="xFmt" value="csvmap"> CSV &#x2013; profile / virtual server mapping</label>
+        <label><input type="radio" name="xFmt" value="md"> Markdown report (findings)</label>
+        <label><input type="radio" name="xFmt" value="json"> JSON (re-importable)</label>
+      </fieldset>
+      <fieldset><legend>Options</legend>
+        <label><input type="checkbox" id="xBundle"> Include bundles</label>
+        <label><input type="checkbox" id="xMeta" checked> Include metadata (host, version, time)</label>
+        <label><input type="checkbox" id="xFind" checked> Include chain / config findings</label>
+      </fieldset>
+    </div>
+    <div class="row">
+      <button id="xPreview">Preview</button>
+      <button id="xDownload" class="primary">Download</button>
+      <button id="xCopy">Copy to clipboard</button>
+      <span id="xInfo" class="muted" style="font-size:12px"></span>
+    </div>
+    <div class="note">Exports contain no private keys and no passphrases, but describe the TLS configuration (names, addresses, issuers) and may be sensitive. Store and share them according to your data classification.</div>
+    <pre id="xOut" class="hidden"></pre>
+  </div></div>
+</div>
+
+<!-- ========================= INFO VIEW ========================= -->
+<div id="viewInfo" class="hidden" style="padding:12px 14px">
+  <div class="panel"><h2>Info</h2><div class="body infopanel">
+    <p>&#x24D8; <b>For lab / debug use only.</b> Community tool &#x2013; not an F5 product and not supported by F5. Read-only: the dashboard never changes the configuration. Generated tmsh commands are proposals for review.</p>
+    <p>Authored by <b>Markus Jupe</b> &#xB7; version <span id="infoVer"></span></p>
+    <p><b>Data sources</b> (iControl REST, your GUI session and role):</p>
+    <ul>
+      <li><span class="mono">/mgmt/tm/sys/file/ssl-cert</span> &#x2013; certificates and bundles</li>
+      <li><span class="mono">/mgmt/tm/ltm/profile/client-ssl</span>, <span class="mono">server-ssl</span> &#x2013; cert-key-chain, chain, CA / client-cert-CA, SNI, peer-cert-mode</li>
+      <li><span class="mono">/mgmt/tm/ltm/monitor/https</span> &#x2013; monitor client certificates</li>
+      <li><span class="mono">/mgmt/tm/ltm/virtual</span> &#x2013; profile assignment</li>
+      <li><span class="mono">/mgmt/shared/lxtools/cert-lifecycle</span> &#x2013; Deep verify: <span class="mono">openssl verify</span> on the device (no private keys are read)</li>
+    </ul>
+    <p><b>Chain check (quick)</b> compares subject / issuer names from REST: issuer present in the configured chain, order, expiry of chain members, unnecessary root, self-signed leaf, SAN / SNI match, key size. <b>Deep verify</b> checks signatures with openssl against the selected trust bundle and against the configured chain only.</p>
+    <p><b>&#x201C;Not referenced&#x201D;</b> covers client-ssl, server-ssl and HTTPS monitors only. Certificates can also be used by APM / SSO / SAML, OCSP and CRL objects, remote logging, LDAP / RADIUS server SSL, iRules, device trust and others. Check these before deleting anything.</p>
+    <p>The management GUI certificate (<span class="mono">/config/httpd/conf/ssl.crt/server.crt</span>) and device trust certificates are not part of the filestore and are not shown.</p>
+  </div></div>
+</div>
+
+<!-- Import dialog -->
+<dialog id="dlgImport"><h2>Import certificate data</h2><div class="body">
+  <p class="muted" style="font-size:12px;margin-top:0">Paste or load one of:<br>
+    &#x2022; JSON export of this tool (full analysis incl. profiles and virtual servers)<br>
+    &#x2022; JSON from <span class="mono">GET /mgmt/tm/sys/file/ssl-cert</span> (certificates only)</p>
+  <textarea id="iText" placeholder="Paste here&#x2026;"></textarea>
+  <div class="row"><input id="iFile" type="file" accept=".json,.txt"></div>
+  <div id="iErr" class="err"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="iCancel">Cancel</button>
+    <button id="iOk" class="primary">Import</button>
+  </div>
+</div></dialog>
+
+<!-- Thresholds dialog -->
+<dialog id="dlgThr" style="width:min(460px,94vw)"><h2>Expiry thresholds (days)</h2><div class="body">
+  <div class="kv" style="grid-template-columns:140px 1fr;align-items:center">
+    <div>Critical &#x2264;</div><div><input id="tCrit" type="number" min="1" max="3650"></div>
+    <div>Warning &#x2264;</div><div><input id="tWarn" type="number" min="1" max="3650"></div>
+    <div>Notice &#x2264;</div><div><input id="tNote" type="number" min="1" max="3650"></div>
+  </div>
+  <div class="note">Align with your renewal process: lead time of the CA, change approval and maintenance windows. With shorter certificate lifetimes (CA/Browser Forum ballot SC-081), consider automation (ACME) instead of tighter thresholds. Stored in this browser only.</div>
+  <div id="tErr" class="err"></div>
+  <div class="row" style="justify-content:flex-end">
+    <button id="tReset">Defaults</button>
+    <button id="tCancel">Cancel</button>
+    <button id="tOk" class="primary">Apply</button>
+  </div>
+</div></dialog>
+
+<script>
+(function(){
+"use strict";
+var VERSION="1.1.0";
+var WORKER="/mgmt/shared/lxtools/cert-lifecycle";
+var DAY=86400000;
+var DEF_THR={crit:14,warn:30,note:90};
+
+/* ------------------------------ state ------------------------------ */
+var S={mode:"none",meta:{},certs:[],profiles:[],monitors:[],virtuals:[],
+  byPath:{},usage:{},rows:[],sel:null,sort:"days",asc:true,psort:"sev",pasc:false,
+  kpi:"",verifyAvailable:false,thr:loadThr(),verify:{}};
+
+var $=function(id){return document.getElementById(id);};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+function log(msg){var d=new Date().toLocaleTimeString();
+  $("log").insertAdjacentHTML("afterbegin","<div>"+esc(d+"  "+msg)+"</div>");}
+function none(v){return v==null||v===""||v==="none"||v==="/Common/none";}
+function val(v){return none(v)?"":String(v);}
+function short(p){return String(p||"").replace(/^\/Common\//,"");}
+function ymd(ms){if(ms==null||isNaN(ms)) return "\u2013"; var d=new Date(ms),p=function(n){return (n<10?"0":"")+n;};
+  return d.getUTCFullYear()+"-"+p(d.getUTCMonth()+1)+"-"+p(d.getUTCDate());}
+function daysLeft(ms){return ms==null||isNaN(ms)?null:Math.floor((ms-Date.now())/DAY);}
+
+function loadThr(){try{var t=JSON.parse(localStorage.getItem("certlc.thr")||"null");
+  if(t&&t.crit>0&&t.warn>=t.crit&&t.note>=t.warn) return t;}catch(e){} return {crit:DEF_THR.crit,warn:DEF_THR.warn,note:DEF_THR.note};}
+function saveThr(t){try{localStorage.setItem("certlc.thr",JSON.stringify(t));}catch(e){}}
+
+/* expiry state of a number of days */
+function expState(d){
+  if(d==null) return "unknown";
+  if(d<0) return "expired";
+  if(d<=S.thr.crit) return "critical";
+  if(d<=S.thr.warn) return "warning";
+  if(d<=S.thr.note) return "notice";
+  return "ok";
+}
+var SEV={ok:0,info:1,warn:2,bad:3};
+var SEV_LBL={ok:"ok",info:"info",warn:"warn",bad:"error"};
+function expSev(st){return {expired:"bad",critical:"bad",warning:"warn",notice:"info"}[st]||"ok";}
+function stBadge(st,d){
+  var t={expired:"expired",critical:"critical",warning:"warning",notice:"notice",ok:"valid",unknown:"unknown"}[st];
+  return '<span class="badge s-'+esc(st)+'">'+t+'</span>';
+}
+function sevBadge(s){return '<span class="badge f-'+s+'">'+SEV_LBL[s]+'</span>';}
+
+/* --------------------------- DN helpers ---------------------------- */
+function dnPairs(dn){
+  var out=[],re=/([A-Za-z][A-Za-z0-9.]*)\s*=\s*((?:\\.|[^,\/+])*)/g,m;
+  dn=String(dn||"");
+  while((m=re.exec(dn))){out.push(m[1].toLowerCase()+"="+m[2].replace(/\\(.)/g,"$1").trim().toLowerCase());}
+  return out;
+}
+function dnKey(dn){return dnPairs(dn).sort().join("|");}
+function dnCn(dn){var m=/(?:^|[,\/+])\s*CN\s*=\s*((?:\\.|[^,\/+])+)/i.exec(String(dn||""));
+  return m?m[1].replace(/\\(.)/g,"$1").trim():"";}
+function dnShort(dn){var c=dnCn(dn); if(c) return c; var o=/(?:^|[,\/])\s*O\s*=\s*((?:\\.|[^,\/])+)/i.exec(String(dn||"")); return o?o[1]:String(dn||"");}
+function sanList(s){
+  return String(s||"").split(/,\s*/).map(function(x){return x.trim();}).filter(Boolean);
+}
+function sanDns(s){return sanList(s).filter(function(x){return /^DNS:/i.test(x);}).map(function(x){return x.slice(4).toLowerCase();});}
+function hostMatches(host,names){
+  host=String(host||"").toLowerCase(); if(!host) return true;
+  return names.some(function(n){
+    if(n===host) return true;
+    if(n.indexOf("*.")===0){var rest=n.slice(1); var i=host.indexOf(".");
+      return i>0 && host.slice(i)===rest;}
+    return false;});
+}
+
+/* --------------------------- normalisation ------------------------- */
+function epochOf(c){
+  var e=c.expirationDate!=null?c.expirationDate:c.expiration;
+  if(typeof e==="number"||/^\d+$/.test(String(e||""))) {var n=Number(e); return n>1e12?n:n*1000;}
+  var s=c.expirationString||e; var t=Date.parse(String(s||"").replace(/\s+GMT$/," UTC"));
+  return isNaN(t)?null:t;
+}
+function keyLabel(c){
+  var t=String(c.keyType||"").replace(/-public$/,"").toUpperCase();
+  if(!t&&!c.keySize) return "";
+  if(t==="EC"||t==="ECDSA") return "EC "+(c.curve||c.keySize||"");
+  return (t||"?")+" "+(c.keySize||"");
+}
+function normCert(c){
+  var fp=c.fullPath||("/"+(c.partition||"Common")+"/"+c.name);
+  var members=null, br=c.bundleCertificatesReference||{}, bitems=br.items||c.bundleCertificates||c.certificates;
+  if(Array.isArray(bitems)) members=bitems.map(function(b){
+    return {subject:b.subject||"",issuer:b.issuer||"",exp:epochOf(b),cn:dnCn(b.subject)};});
+  var o={fullPath:fp,name:c.name||fp.split("/").pop(),partition:c.partition||fp.split("/")[1]||"Common",
+    subject:c.subject||"",issuer:c.issuer||"",san:c.subjectAlternativeName||c.san||"",
+    exp:c.exp!=null?c.exp:epochOf(c),expStr:c.expirationString||"",
+    keyType:c.keyType||"",keySize:c.certificateKeySize||c.keySize||"",curve:c.certificateKeyCurveName||c.curve||"",
+    fingerprint:c.fingerprint||"",serial:c.serialNumber||c.serial||"",
+    isBundle:String(c.isBundle)==="true"||c.isBundle===true,
+    members:c.members||members,created:c.createTime||c.created||"",updated:c.lastUpdateTime||c.updated||"",
+    linkBundle:br.link||""};
+  if(o.curve==="none") o.curve="";
+  o.cn=dnCn(o.subject); o.issuerCn=dnShort(o.issuer);
+  o.selfSigned=!!o.subject && dnKey(o.subject)===dnKey(o.issuer);
+  o.keyLabel=keyLabel(o);
+  return o;
+}
+function ckcOf(p){
+  var arr=Array.isArray(p.certKeyChain)?p.certKeyChain:(p.certKeyChainReference&&p.certKeyChainReference.items)||null;
+  if(arr&&arr.length) return arr.map(function(e){
+    return {name:e.name||"default",cert:val(e.cert),key:val(e.key),chain:val(e.chain),hasPass:!!(e.passphrase||e.hasPass)};});
+  if(!none(p.cert)) return [{name:"default",cert:val(p.cert),key:val(p.key),chain:val(p.chain),hasPass:!!(p.passphrase||p.hasPass)}];
+  return [];
+}
+function normProfile(p,type){
+  if(p.entries) return p; /* already normalised (import) */
+  return {fullPath:p.fullPath||("/"+(p.partition||"Common")+"/"+p.name),type:type,
+    parent:val(p.defaultsFrom),entries:type==="client-ssl"?ckcOf(p):(none(p.cert)?[]:[{name:"-",cert:val(p.cert),key:val(p.key),chain:val(p.chain),hasPass:!!p.passphrase}]),
+    caFile:val(p.caFile),clientCertCa:val(p.clientCertCa),crlFile:val(p.crlFile),
+    peerCertMode:p.peerCertMode||"",serverName:val(p.serverName),sniDefault:p.sniDefault||"",
+    authenticateName:val(p.authenticateName),
+    expireCtl:p.expireCertResponseControl||"",untrustCtl:p.untrustedCertResponseControl||""};
+}
+function normMonitor(m){
+  if(m.entries) return m;
+  return {fullPath:m.fullPath||("/"+(m.partition||"Common")+"/"+m.name),type:"monitor",parent:val(m.defaultsFrom),
+    entries:none(m.cert)?[]:[{name:"-",cert:val(m.cert),key:val(m.key),chain:"",hasPass:false}]};
+}
+function normVirtual(v){
+  if(v.profiles&&!v.profilesReference) return v;
+  var items=(v.profilesReference&&v.profilesReference.items)||[];
+  return {fullPath:v.fullPath||("/"+(v.partition||"Common")+"/"+v.name),destination:v.destination||"",
+    enabled:!v.disabled,profiles:items.map(function(i){return i.fullPath||("/"+(i.partition||"Common")+"/"+i.name);})};
+}
+
+/* ----------------------------- analysis ---------------------------- */
+function buildModel(){
+  S.byPath={}; S.usage={};
+  S.certs.forEach(function(c){S.byPath[c.fullPath]=c; c.days=daysLeft(c.exp); c.state=expState(c.days); S.usage[c.fullPath]=[];});
+  var vsByProfile={}, childCount={};
+  S.virtuals.forEach(function(v){v.profiles.forEach(function(p){(vsByProfile[p]=vsByProfile[p]||[]).push(v);});});
+  var objs=S.profiles.concat(S.monitors);
+  objs.forEach(function(p){if(p.parent) childCount[p.parent]=(childCount[p.parent]||0)+1;});
+  S.rows=[];
+  objs.forEach(function(p){
+    var vs=(vsByProfile[p.fullPath]||[]).map(function(v){return v.fullPath;});
+    var vsObjs=vsByProfile[p.fullPath]||[];
+    p.vs=vs; p.vsObjs=vsObjs; p.children=childCount[p.fullPath]||0;
+    function use(cert,role,entry){ if(!cert) return; (S.usage[cert]=S.usage[cert]||[]).push({obj:p,role:role,entry:entry}); }
+    p.entries.forEach(function(e){use(e.cert,"cert",e); use(e.chain,"chain",e);});
+    use(p.caFile,"ca-file",null); use(p.clientCertCa,"client-cert-ca",null);
+    var ents=p.entries.length?p.entries:[null];
+    ents.forEach(function(e){
+      var f=analyze(p,e);
+      var leaf=e?S.byPath[e.cert]:null;
+      var exp=leaf?leaf.exp:null;
+      S.rows.push({p:p,e:e,fullPath:p.fullPath,type:p.type,entry:e?e.name:"\u2013",cert:e?e.cert:"",chain:e?e.chain:"",
+        exp:exp,days:daysLeft(exp),vsCount:vs.length,findings:f,sev:SEV[worst(f)],sevName:worst(f)});
+    });
+  });
+  S.certs.forEach(function(c){
+    var u=S.usage[c.fullPath]||[];
+    c.useCount=u.length;
+    c.vs={}; u.forEach(function(x){x.obj.vs.forEach(function(v){c.vs[v]=1;});});
+    c.vsCount=Object.keys(c.vs).length;
+    var worstRow="ok";
+    S.rows.forEach(function(r){ if(r.e && (r.e.cert===c.fullPath)) {
+      var nonExp=r.findings.filter(function(f){return f.kind!=="leafexp";});
+      var w=worst(nonExp); if(SEV[w]>SEV[worstRow]) worstRow=w; }});
+    c.chainSev=worstRow;
+  });
+}
+function worst(f){var w="ok"; f.forEach(function(x){if(SEV[x.sev]>SEV[w]) w=x.sev;}); return w;}
+function chainMembers(ch){
+  if(!ch) return null;
+  if(ch.isBundle) return ch.members;           /* may be null when REST does not list members */
+  return [{subject:ch.subject,issuer:ch.issuer,exp:ch.exp,cn:ch.cn}];
+}
+function findBySubject(dn){
+  var k=dnKey(dn), out=[];
+  S.certs.forEach(function(c){ if(!c.isBundle && dnKey(c.subject)===k) out.push(c); });
+  return out;
+}
+function analyze(p,e){
+  var f=[], add=function(sev,msg,kind){f.push({sev:sev,msg:msg,kind:kind||""});};
+  var client=p.type==="client-ssl", server=p.type==="server-ssl", mon=p.type==="monitor";
+  if(!e){
+    if(client) add("warn","No cert-key-chain entry configured.");
+  } else {
+    var leaf=S.byPath[e.cert];
+    if(!leaf){ add("bad","Certificate "+e.cert+" not found (other partition or no read permission?)."); }
+    else {
+      var st=leaf.state;
+      if(st==="expired") add("bad","Certificate expired "+(-leaf.days)+" day(s) ago ("+ymd(leaf.exp)+").","leafexp");
+      else if(st!=="ok"&&st!=="unknown") add(expSev(st),"Certificate expires "+(leaf.days===0?"within 24 hours":"in "+leaf.days+" day(s)")+" ("+ymd(leaf.exp)+").","leafexp");
+      if(/^RSA/.test(leaf.keyLabel) && Number(leaf.keySize)>0 && Number(leaf.keySize)<2048) add("bad","RSA key size "+leaf.keySize+" bit (< 2048).");
+      if(client && !sanDns(leaf.san).length && !leaf.selfSigned && !leaf.isBundle) add("warn","No DNS subjectAlternativeName \u2013 current browsers ignore the CN.");
+      if(client && p.serverName && !hostMatches(p.serverName,sanDns(leaf.san).concat(leaf.cn?[leaf.cn.toLowerCase()]:[])))
+        add("warn","SNI server name "+p.serverName+" is not covered by the certificate's SAN/CN.");
+      if(leaf.isBundle) add("warn","A bundle is configured as certificate.");
+      var chain=e.chain?S.byPath[e.chain]:null;
+      if(leaf.selfSigned){
+        add(client?"warn":"info","Self-signed certificate"+(client?" \u2013 clients will not trust it unless distributed as trust anchor.":"."));
+        if(chain) add("info","Chain configured for a self-signed certificate \u2013 not needed.");
+      } else if(!e.chain){
+        if(!mon){
+          var iss=findBySubject(leaf.issuer);
+          if(iss.length && iss[0].selfSigned) add("info","No chain configured; issuer "+leaf.issuerCn+" is a root \u2013 chain not required.");
+          else add(client?"warn":"info","No chain configured. Clients need the intermediate(s) up to \u201C"+leaf.issuerCn+"\u201D.");
+        }
+      } else if(!chain){
+        add("bad","Chain "+e.chain+" not found.");
+      } else {
+        var mem=chainMembers(chain);
+        if(!mem||!mem.length){
+          add("info","Chain is a bundle whose members are not listed via REST \u2013 use Deep verify.");
+        } else {
+          var bySub={}; mem.forEach(function(m){bySub[dnKey(m.subject)]=m;});
+          var cur=bySub[dnKey(leaf.issuer)], used={}, path=[], guard=0;
+          if(!cur) add("bad","Chain does not contain the issuer \u201C"+leaf.issuerCn+"\u201D of the certificate (wrong chain?).");
+          while(cur && guard++<12){
+            path.push(cur); used[dnKey(cur.subject)]=1;
+            if(dnKey(cur.subject)===dnKey(cur.issuer)) break;
+            cur=bySub[dnKey(cur.issuer)];
+          }
+          path.forEach(function(m){
+            var d=daysLeft(m.exp);
+            if(d!=null&&d<0) add("bad","Chain certificate \u201C"+(m.cn||dnShort(m.subject))+"\u201D expired "+ymd(m.exp)+".");
+            else if(d!=null&&leaf.exp&&m.exp<leaf.exp) add("warn","Chain certificate \u201C"+(m.cn||dnShort(m.subject))+"\u201D expires before the leaf ("+ymd(m.exp)+").");
+          });
+          var last=path[path.length-1];
+          if(last && dnKey(last.subject)===dnKey(last.issuer)) add("info","Chain includes the root \u201C"+(last.cn||dnShort(last.subject))+"\u201D \u2013 usually unnecessary.");
+          var extra=mem.filter(function(m){return !used[dnKey(m.subject)];});
+          if(extra.length && mem.length<=10) add("info",extra.length+" certificate(s) in the chain are not part of the issuing path.");
+          if(mem.some(function(m){return dnKey(m.subject)===dnKey(leaf.subject)&&dnKey(m.issuer)===dnKey(leaf.issuer);})) add("info","Chain also contains the leaf certificate.");
+        }
+      }
+    }
+  }
+  if(server){
+    if(p.peerCertMode==="ignore") add("info","peer-cert-mode ignore \u2013 the backend certificate is not validated.");
+    else if(p.peerCertMode==="require" && !p.caFile) add("warn","peer-cert-mode require without ca-file.");
+    if(p.peerCertMode==="require" && !p.authenticateName) add("info","peer-cert-mode require without authenticate-name \u2013 backend name is not checked.");
+    if(p.expireCtl==="ignore") add("info","expire-cert-response-control ignore \u2013 expired backend certificates are accepted.");
+    if(p.untrustCtl==="ignore") add("info","untrusted-cert-response-control ignore \u2013 untrusted backend certificates are accepted.");
+  }
+  if(client && (p.peerCertMode==="require"||p.peerCertMode==="request") && !p.caFile) add("warn","Client certificate authentication ("+p.peerCertMode+") without ca-file.");
+  [["ca-file",p.caFile],["client-cert-ca",p.clientCertCa]].forEach(function(x){
+    if(!x[1]) return; var c=S.byPath[x[1]];
+    if(!c) add("warn",x[0]+" "+x[1]+" not found.");
+    else if(!c.isBundle && (c.state==="expired"||c.state==="critical"||c.state==="warning"))
+      add(expSev(c.state),x[0]+" "+short(x[1])+" "+(c.state==="expired"?"expired":"expires")+" "+ymd(c.exp)+".");
+  });
+  if(!p.vs.length){
+    if(p.children) add("info","Not attached to a virtual server; parent of "+p.children+" profile(s).");
+    else if(!mon) add("info","Not attached to any virtual server.");
+  }
+  if(!f.length) add("ok","No findings.");
+  return f;
+}
+
+/* ------------------------------ render ------------------------------ */
+function setMode(m){
+  S.mode=m; var b=$("modeBadge");
+  b.className="mode "+m; b.textContent={none:"NO DATA",live:"LIVE",import:"IMPORTED"}[m]||m;
+  $("importBanner").classList.toggle("hidden",m!=="import");
+  var h=S.meta||{}; $("hostInfo").textContent=(h.host?h.host:"")+(h.version?" \u00B7 "+h.version:"")+(m==="import"&&h.exported?" \u00B7 exported "+h.exported.slice(0,16).replace("T"," "):"");
+}
+function fillPartitions(){
+  var set={}; S.certs.forEach(function(c){set[c.partition]=(set[c.partition]||0)+1;});
+  var cur=$("part").value, h='<option value="">All partitions</option>';
+  Object.keys(set).sort().forEach(function(p){h+='<option value="'+esc(p)+'">'+esc(p)+' ('+set[p]+')</option>';});
+  $("part").innerHTML=h; $("part").value=set[cur]?cur:"";
+}
+function matchState(c,k){
+  if(k==="expired") return c.state==="expired";
+  if(k==="crit") return c.state==="expired"||c.state==="critical";
+  if(k==="warn") return ["expired","critical","warning"].indexOf(c.state)>=0;
+  if(k==="note") return ["expired","critical","warning","notice"].indexOf(c.state)>=0;
+  if(k==="ok") return c.state==="ok";
+  if(k==="unused") return !c.useCount;
+  if(k==="chain") return SEV[c.chainSev]>=SEV.warn;
+  if(k==="critonly") return c.state==="critical";
+  if(k==="warnonly") return c.state==="warning";
+  if(k==="noteonly") return c.state==="notice";
+  if(k==="month") return !!S.month && c.exp>=S.month.from && c.exp<S.month.to;
+  return true;
+}
+function filteredCerts(){
+  var q=$("q").value.trim().toLowerCase(), part=$("part").value, st=S.kpi||$("fStat").value,
+      inUse=$("fUse").checked, bundles=$("fBundle").checked;
+  return S.certs.filter(function(c){
+    if(!bundles && c.isBundle) return false;
+    if(part && c.partition!==part) return false;
+    if(inUse && !c.useCount) return false;
+    if(st && !matchState(c,st)) return false;
+    if(q){var hay=(c.fullPath+" "+c.subject+" "+c.issuer+" "+c.san+" "+c.serial+" "+c.fingerprint).toLowerCase(); if(hay.indexOf(q)<0) return false;}
+    return true;
+  }).sort(cmp(S.sort,S.asc));
+}
+function cmp(k,asc){
+  return function(a,b){
+    var x=a[k],y=b[k];
+    if(typeof x==="number"||typeof y==="number"){
+      x=(x==null||isNaN(x))?Infinity:x; y=(y==null||isNaN(y))?Infinity:y;
+      return (x-y)*(asc?1:-1)||String(a.fullPath).localeCompare(String(b.fullPath));
+    }
+    x=String(x==null?"":x).toLowerCase(); y=String(y==null?"":y).toLowerCase();
+    return (x<y?-1:x>y?1:0)*(asc?1:-1);
+  };
+}
+function renderKpis(){
+  var cs=S.certs.filter(function(c){return !c.isBundle;});
+  var n=function(fn){return cs.filter(fn).length;};
+  var k=[
+    ["expired","k-exp",n(function(c){return c.state==="expired";}),"Expired"],
+    ["critonly","k-crit",n(function(c){return c.state==="critical";}),"\u2264 "+S.thr.crit+" days"],
+    ["warnonly","k-warn",n(function(c){return c.state==="warning";}),"\u2264 "+S.thr.warn+" days"],
+    ["noteonly","k-note",n(function(c){return c.state==="notice";}),"\u2264 "+S.thr.note+" days"],
+    ["ok","k-ok",n(function(c){return c.state==="ok";}),"Valid > "+S.thr.note+" days"],
+    ["unused","k-unused",n(function(c){return !c.useCount;}),"Not referenced"],
+    ["chain","k-chain",n(function(c){return SEV[c.chainSev]>=SEV.warn;}),"Chain / config issues"]
+  ];
+  $("kpis").innerHTML=k.map(function(x){
+    return '<button class="kpi '+x[1]+(S.kpi===x[0]?' on':'')+'" data-kpi="'+x[0]+'" title="Filter: '+esc(x[3])+'"><span class="n">'+x[2]+'</span><span class="l">'+esc(x[3])+'</span></button>';}).join("");
+}
+function renderTimeline(){
+  var cs=S.certs.filter(function(c){return !c.isBundle&&c.exp!=null;});
+  var now=new Date(), cols=[], i;
+  cols.push({lbl:"expired",use:0,free:0,exp:cs.filter(function(c){return c.days<0;}).length,key:"expired"});
+  for(i=0;i<12;i++){
+    var s=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i,1)).getTime(),
+        e=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+i+1,1)).getTime();
+    var inM=cs.filter(function(c){return c.exp>=Math.max(s,Date.now())&&c.exp<e;});
+    var d=new Date(s);
+    cols.push({lbl:d.toLocaleString("en",{month:"short",timeZone:"UTC"})+(i===0||d.getUTCMonth()===0?" "+String(d.getUTCFullYear()).slice(2):""),
+      use:inM.filter(function(c){return c.useCount;}).length,free:inM.filter(function(c){return !c.useCount;}).length,exp:0,from:s,to:e});
+  }
+  var max=Math.max.apply(null,cols.map(function(c){return c.use+c.free+c.exp;}).concat([1]));
+  var H=60;
+  $("timeline").innerHTML=cols.map(function(c,ix){
+    var t=c.use+c.free+c.exp, px=function(v){return Math.round(v/max*H);};
+    return '<div class="tl-col" data-tl="'+ix+'" title="'+esc(c.lbl+": "+t+" certificate(s)"+(c.exp?"":" \u2013 "+c.use+" in use, "+c.free+" not referenced"))+'">'+
+      '<div class="tl-n">'+(t||"")+'</div><div class="tl-bar">'+
+      (c.exp?'<i class="tl-exp" style="height:'+px(c.exp)+'px"></i>':'')+
+      (c.use?'<i class="tl-use" style="height:'+px(c.use)+'px"></i>':'')+
+      (c.free?'<i class="tl-free" style="height:'+px(c.free)+'px"></i>':'')+
+      (t?'':'<i style="height:1px;background:var(--line)"></i>')+
+      '</div><div class="tl-lbl">'+esc(c.lbl)+'</div></div>';}).join("");
+  S.tlCols=cols;
+}
+function usedByCell(c){
+  if(!c.useCount) return '<span class="muted">\u2013</span>';
+  var objs={}; (S.usage[c.fullPath]||[]).forEach(function(u){objs[u.obj.fullPath]=1;});
+  return Object.keys(objs).length+' obj \u00B7 '+c.vsCount+' VS';
+}
+function renderTable(){
+  var rows=filteredCerts(), h="";
+  rows.forEach(function(c){
+    var b=stBadge(c.state,c.days);
+    if(c.isBundle) b+='<span class="badge b-bundle">bundle'+(c.members?" ("+c.members.length+")":"")+'</span>';
+    if(!c.useCount) b+='<span class="badge">not referenced</span>';
+    if(SEV[c.chainSev]>=SEV.warn) b+='<span class="badge f-'+c.chainSev+'">chain/config</span>';
+    if(c.selfSigned) b+='<span class="badge">self-signed</span>';
+    h+='<tr data-c="'+esc(c.fullPath)+'"'+(S.sel&&S.sel.t==="c"&&S.sel.id===c.fullPath?' class="sel"':'')+'>'+
+      '<td class="name">'+esc(c.fullPath)+'</td><td class="mono">'+esc(c.cn||"\u2013")+'</td>'+
+      '<td>'+esc(c.issuerCn||"\u2013")+'</td><td class="nowrap mono">'+ymd(c.exp)+'</td>'+
+      '<td class="num">'+(c.days==null?"\u2013":c.days)+'</td><td class="nowrap">'+esc(c.keyLabel||"\u2013")+'</td>'+
+      '<td class="nowrap">'+usedByCell(c)+'</td><td>'+b+'</td></tr>';
+  });
+  $("tbody").innerHTML=h||'<tr><td colspan="8" class="muted">No matching certificates.</td></tr>';
+  var all=S.certs.filter(function(c){return !c.isBundle;}).length;
+  $("stats").innerHTML='<span class="dot"></span>'+rows.length+" shown \u00B7 "+all+" certificates \u00B7 "+(S.certs.length-all)+" bundles \u00B7 "+
+    S.profiles.length+" SSL profiles \u00B7 "+S.monitors.filter(function(m){return m.entries.length;}).length+" HTTPS monitors with cert \u00B7 "+S.virtuals.length+" virtual servers"+
+    (S.kpi?' \u00B7 filter: '+esc(S.kpi==="month"&&S.month?"expiring in "+S.month.lbl:S.kpi)+' <a href="#" id="kpiClear">clear</a>':"");
+}
+function filteredRows(){
+  var q=$("pq").value.trim().toLowerCase(), t=$("pType").value, sv=$("pSev").value, onlyVs=$("pVs").checked;
+  return S.rows.filter(function(r){
+    if(t && r.type!==t) return false;
+    if(onlyVs && !r.vsCount) return false;
+    if(sv==="bad" && r.sev<SEV.bad) return false;
+    if(sv==="warn" && r.sev<SEV.warn) return false;
+    if(sv==="okonly" && r.sev>SEV.info) return false;
+    if(q){var hay=(r.fullPath+" "+r.cert+" "+r.chain+" "+(r.p.serverName||"")+" "+r.p.vs.join(" ")).toLowerCase(); if(hay.indexOf(q)<0) return false;}
+    return true;
+  }).sort(cmp(S.psort,S.pasc));
+}
+function renderProfiles(){
+  var rows=filteredRows(), h="";
+  rows.forEach(function(r,ix){
+    var top=r.findings.filter(function(f){return f.sev===r.sevName;});
+    var key=r.fullPath+"|"+(r.e?r.e.name:"");
+    var c=r.e?S.byPath[r.e.cert]:null;
+    h+='<tr data-r="'+esc(key)+'"'+(S.sel&&S.sel.t==="p"&&S.sel.id===key?' class="sel"':'')+'>'+
+      '<td class="name">'+esc(r.fullPath)+(r.p.serverName?'<br><span class="muted" style="font-family:inherit">SNI '+esc(r.p.serverName)+(r.p.sniDefault==="true"?" (default)":"")+'</span>':'')+'</td>'+
+      '<td class="nowrap">'+esc(r.type)+'</td><td class="mono">'+esc(r.entry)+'</td>'+
+      '<td class="mono">'+esc(short(r.cert)||"\u2013")+'</td><td class="mono">'+esc(short(r.chain)||"\u2013")+'</td>'+
+      '<td class="nowrap">'+(c?'<span class="mono">'+ymd(c.exp)+'</span> '+stBadge(c.state):"\u2013")+'</td>'+
+      '<td class="vslist">'+(r.vsCount?r.p.vs.slice(0,3).map(function(v){return esc(short(v));}).join("<br>")+(r.vsCount>3?"<br>+"+(r.vsCount-3)+" more":""):'<span class="muted">\u2013</span>')+'</td>'+
+      '<td>'+sevBadge(r.sevName)+(r.sevName!=="ok"?'<span class="muted" style="font-size:11px">'+esc(top[0].msg)+(top.length>1?" (+"+(top.length-1)+")":"")+'</span>':'')+'</td></tr>';
+  });
+  $("ptbody").innerHTML=h||'<tr><td colspan="8" class="muted">No matching profiles.</td></tr>';
+  var bad=S.rows.filter(function(r){return r.sev===SEV.bad;}).length, warn=S.rows.filter(function(r){return r.sev===SEV.warn;}).length;
+  $("pstats").innerHTML='<span class="dot"></span>'+rows.length+" shown \u00B7 "+S.rows.length+" entries \u00B7 "+bad+" with errors \u00B7 "+warn+" with warnings";
+}
+function renderUpcoming(){
+  var up=S.certs.filter(function(c){return !c.isBundle&&c.useCount&&c.days!=null&&c.days<=S.thr.note;})
+    .sort(function(a,b){return a.exp-b.exp;}).slice(0,12);
+  $("upcoming").innerHTML=up.length?up.map(function(c){
+    return '<div class="up-item" data-c="'+esc(c.fullPath)+'"><span class="mono">'+esc(short(c.fullPath))+'<br><span class="muted">'+c.vsCount+' VS \u00B7 '+ymd(c.exp)+'</span></span>'+stBadge(c.state)+'</div>';}).join("")
+    :'<span class="muted">No certificate in use expires within '+S.thr.note+' days.</span>';
+}
+
+/* ------------------------------ details ----------------------------- */
+function findingsHtml(f){
+  return f.map(function(x){return '<div class="finding">'+sevBadge(x.sev)+'<span>'+esc(x.msg)+'</span></div>';}).join("");
+}
+function renderDetail(){
+  var el=$("detail");
+  if(!S.sel){el.innerHTML='<span class="muted">Select a certificate or profile to see details, usage, chain analysis and renewal steps.</span>';return;}
+  if(S.sel.t==="c") return renderCertDetail(S.byPath[S.sel.id]);
+  var r=S.rows.filter(function(x){return x.fullPath+"|"+(x.e?x.e.name:"")===S.sel.id;})[0];
+  if(!r){el.innerHTML='<span class="muted">Selection no longer available.</span>';return;}
+  var p=r.p, h='<div class="mono" style="font-weight:bold;margin-bottom:6px">'+esc(p.fullPath)+'</div><div class="kv">'+
+    '<div>Type</div><div>'+esc(p.type)+'</div>'+(p.parent?'<div>Parent</div><div class="mono">'+esc(p.parent)+'</div>':'')+
+    (r.e?'<div>Entry</div><div class="mono">'+esc(r.e.name)+(r.e.hasPass?' <span class="badge">passphrase</span>':'')+'</div>'+
+      '<div>Certificate</div><div class="mono"><a href="#" data-goto="'+esc(r.e.cert)+'">'+esc(r.e.cert)+'</a></div>'+
+      '<div>Key</div><div class="mono">'+esc(r.e.key||"\u2013")+'</div>'+
+      '<div>Chain</div><div class="mono">'+(r.e.chain?'<a href="#" data-goto="'+esc(r.e.chain)+'">'+esc(r.e.chain)+'</a>':"\u2013")+'</div>':'')+
+    (p.type!=="monitor"?'<div>CA file</div><div class="mono">'+esc(p.caFile||"\u2013")+'</div>':'')+
+    (p.type==="client-ssl"?'<div>Client cert CA</div><div class="mono">'+esc(p.clientCertCa||"\u2013")+'</div><div>SNI</div><div class="mono">'+esc(p.serverName||"\u2013")+(p.sniDefault==="true"?" (default)":"")+'</div>':'')+
+    (p.type!=="monitor"?'<div>Peer cert mode</div><div class="mono">'+esc(p.peerCertMode||"\u2013")+'</div>':'')+
+    (p.type==="server-ssl"?'<div>Auth. name</div><div class="mono">'+esc(p.authenticateName||"\u2013")+'</div>':'')+
+    '</div><h3>Chain check</h3>'+findingsHtml(r.findings)+
+    '<h3>Virtual servers ('+p.vs.length+')</h3>'+(p.vsObjs.length?'<div class="vslist">'+p.vsObjs.map(function(v){return esc(v.fullPath)+' <span class="muted">'+esc(v.destination.split("/").pop())+(v.enabled?"":" (disabled)")+'</span>';}).join("<br>")+'</div>':'<span class="muted">none</span>');
+  if(r.e && r.e.cert) h+=verifyBlock(r.e.cert,r.e.chain,p.type);
+  $("detail").innerHTML=h;
+}
+function renderCertDetail(c){
+  if(!c){$("detail").innerHTML='<span class="muted">Certificate not found.</span>';return;}
+  var u=S.usage[c.fullPath]||[];
+  var h='<div class="mono" style="font-weight:bold;margin-bottom:6px">'+esc(c.fullPath)+'</div>'+
+    '<div class="kv"><div>Status</div><div>'+stBadge(c.state)+(c.days!=null?' <span class="muted">'+c.days+' day(s) left</span>':'')+'</div>'+
+    '<div>Expires</div><div class="mono">'+esc(c.expStr||ymd(c.exp))+'</div>'+
+    '<div>Subject</div><div class="mono">'+esc(c.subject||"\u2013")+'</div>'+
+    '<div>Issuer</div><div class="mono">'+esc(c.issuer||"\u2013")+(c.selfSigned?' <span class="badge">self-signed</span>':'')+'</div>'+
+    '<div>SAN</div><div class="mono">'+esc(c.san||"\u2013")+'</div>'+
+    '<div>Key</div><div class="mono">'+esc(c.keyLabel||"\u2013")+'</div>'+
+    (c.serial?'<div>Serial</div><div class="mono">'+esc(c.serial)+'</div>':'')+
+    (c.fingerprint?'<div>Fingerprint</div><div class="mono">'+esc(c.fingerprint)+'</div>':'')+
+    (c.updated?'<div>Last update</div><div class="mono">'+esc(String(c.updated).slice(0,19))+'</div>':'')+
+    '</div>';
+  if(c.isBundle){
+    h+='<h3>Bundle members</h3>'+(c.members?'<div class="vslist" style="max-height:160px;overflow:auto">'+c.members.slice().sort(function(a,b){return (a.exp||0)-(b.exp||0);}).map(function(m){
+      return esc(m.cn||dnShort(m.subject))+' <span class="muted">'+ymd(m.exp)+'</span>';}).join("<br>")+'</div>':'<span class="muted">Members not listed via REST on this version.</span>');
+  }
+  h+='<h3>Used by ('+u.length+')</h3>';
+  if(!u.length) h+='<span class="muted">Not referenced by client-ssl, server-ssl or HTTPS monitors. Check other consumers before deleting (see Info).</span>';
+  u.forEach(function(x){
+    var row=S.rows.filter(function(r){return r.p===x.obj&&(x.entry?r.e===x.entry:true);})[0];
+    h+='<div class="usage"><div class="hd"><span><a href="#" data-row="'+esc(x.obj.fullPath+"|"+(x.entry?x.entry.name:""))+'" class="mono">'+esc(x.obj.fullPath)+'</a> <span class="badge">'+esc(x.obj.type)+'</span><span class="badge">'+esc(x.role)+'</span></span>'+
+      (row?sevBadge(row.sevName):'')+'</div>'+
+      (x.obj.vs.length?'<div class="vslist">VS: '+x.obj.vs.map(function(v){return esc(short(v));}).join(", ")+'</div>':'<div class="vslist">no virtual server</div>')+'</div>';
+  });
+  var main=u.filter(function(x){return x.role==="cert";})[0];
+  h+=verifyBlock(c.fullPath,main&&main.entry?main.entry.chain:"",main?main.obj.type:"client-ssl");
+  h+='<h3>Renewal</h3><div class="row" style="margin-top:2px"><button id="dRenew">Renewal record</button><button id="dTmsh">tmsh (apply / rollback)</button></div>'+
+     '<pre id="dOut" class="hidden"></pre>';
+  $("detail").innerHTML=h;
+}
+function verifyBlock(cert,chain,type){
+  var bundles=S.certs.filter(function(c){return c.isBundle;}).map(function(c){return c.fullPath;});
+  if(bundles.indexOf("/Common/ca-bundle.crt")<0) bundles.unshift("/Common/ca-bundle.crt");
+  var k=cert+"|"+(chain||""), res=S.verify[k];
+  var dis=S.mode!=="live"||!S.verifyAvailable;
+  var h='<h3>Deep verify (openssl on device)</h3><div class="muted" style="font-size:11px">Leaf <span class="mono">'+esc(short(cert))+'</span>'+(chain?' with chain <span class="mono">'+esc(short(chain))+'</span>':' without chain')+'</div>'+
+    '<div class="row" style="margin-top:4px"><select id="vTrust" title="Trust bundle">'+bundles.map(function(b){return '<option'+(b==="/Common/ca-bundle.crt"?" selected":"")+'>'+esc(b)+'</option>';}).join("")+'</select>'+
+    '<button id="vRun" class="primary" data-cert="'+esc(cert)+'" data-chain="'+esc(chain||"")+'" data-type="'+esc(type||"")+'"'+(dis?" disabled":"")+'>Verify</button></div>';
+  if(dis) h+='<div class="note">'+(S.mode!=="live"?"Available with live data only.":"Worker /mgmt/shared/lxtools/cert-lifecycle not reachable or openssl not available.")+'</div>';
+  if(res) h+=verifyResultHtml(res);
+  return h;
+}
+function sigShort(a){a=String(a||""); var m=/^(\w+?)With(\w+?)(Encryption)?$/i.exec(a);
+  return m?m[1]+"/"+m[2].replace(/^rsa$/i,"RSA"):a.replace(/^ecdsa-with-/i,"ECDSA/");}
+function verifyResultHtml(r){
+  if(r.error) return '<div class="vres"><span class="err">'+esc(r.error)+'</span></div>';
+  var h='<div class="vres"><div class="finding">'+sevBadge(r.trustVerify&&r.trustVerify.ok?"ok":"bad")+'<span>Trust path to <span class="mono">'+esc(short(r.trust))+'</span>'+(r.purpose?" (purpose "+esc(r.purpose)+")":"")+': '+(r.trustVerify&&r.trustVerify.ok?"OK":"FAILED")+'</span></div>';
+  if(r.chainVerify) h+='<div class="finding">'+sevBadge(r.chainVerify.ok?"ok":"bad")+'<span>Leaf signed by configured chain: '+(r.chainVerify.ok?"OK":"FAILED")+'</span></div>';
+  if(r.leafFileCount>1) h+='<div class="finding">'+sevBadge("warn")+'<span>Certificate file contains '+r.leafFileCount+' certificates \u2013 chain embedded in the cert object; only the first is the leaf.</span></div>';
+  var all=[r.leaf].concat(r.chainCerts||[]).filter(Boolean);
+  all.forEach(function(c){ if(/sha1With|md5With/i.test(c.sigAlg||"") && dnKey(c.subject)!==dnKey(c.issuer)) h+='<div class="finding">'+sevBadge("warn")+'<span>'+esc(dnShort(c.subject))+' is signed with '+esc(c.sigAlg)+'.</span></div>';});
+  (r.chainCerts||[]).forEach(function(c,i){
+    var prev=i===0?r.leaf:r.chainCerts[i-1];
+    if(prev && dnKey(prev.issuer)!==dnKey(c.subject)) h+='<div class="finding">'+sevBadge("info")+'<span>Chain position '+(i+1)+' (\u201C'+esc(dnShort(c.subject))+'\u201D) is not the issuer of the previous certificate \u2013 check order / unrelated certificates.</span></div>';
+  });
+  h+='<table><colgroup><col style="width:34px"><col><col><col style="width:84px"><col style="width:84px"></colgroup><thead><tr><th class="nosort">#</th><th class="nosort">Subject</th><th class="nosort">Issuer</th><th class="nosort">Not after</th><th class="nosort">Sig / key</th></tr></thead><tbody>'+
+    all.map(function(c,i){return '<tr><td>'+(i===0?"leaf":i)+'</td><td>'+esc(dnShort(c.subject))+'</td><td>'+esc(dnShort(c.issuer))+'</td><td>'+esc(ymd(Date.parse(String(c.notAfter||"").replace(/\s+GMT$/," UTC"))))+'</td><td title="'+esc(c.sigAlg||"")+'">'+esc(sigShort(c.sigAlg)+(c.keyBits?" "+c.keyBits:""))+'</td></tr>';}).join("")+
+    '</tbody></table><details><summary class="muted" style="font-size:11px;cursor:pointer">openssl output</summary><pre>'+esc((r.trustVerify?r.trustVerify.output:"")+(r.chainVerify?"\n--- chain only ---\n"+r.chainVerify.output:"")+"\n"+(r.openssl||""))+'</pre></details>'+
+    '<div class="note">'+esc(r.ts)+'</div></div>';
+  return h;
+}
+function renderAll(){buildModel();renderKpis();renderTimeline();renderTable();renderProfiles();renderUpcoming();renderDetail();}
+
+/* --------------------------- renewal output -------------------------- */
+function tq(v){return /^[A-Za-z0-9._\/:\-]+$/.test(v)?v:"\""+String(v).replace(/\\/g,"\\\\").replace(/"/g,"\\\"")+"\"";}
+function vip(dest){var d=String(dest||"").split("/").pop(); var m=/^(.*)[:.](\d+|any)$/.exec(d); return m?{ip:m[1].replace(/%\d+$/,""),port:m[2]}:{ip:d,port:"443"};}
+function objCmd(o,map){
+  /* map: function(oldPath)->newPath for certs/chains/keys of this object */
+  if(o.type==="client-ssl"){
+    var ents=o.entries.map(function(e){
+      return e.name+" { cert "+tq(map(e.cert,"cert"))+" key "+tq(map(e.key,"key",e.cert))+(e.chain?" chain "+tq(map(e.chain,"chain")):"")+(e.hasPass?" passphrase <PASSPHRASE>":"")+" }";});
+    var x=[];
+    if(ents.length) x.push("tmsh modify ltm profile client-ssl "+o.fullPath+" cert-key-chain replace-all-with { "+ents.join(" ")+" }");
+    if(o.caFile&&map(o.caFile,"ca")!==o.caFile) x.push("tmsh modify ltm profile client-ssl "+o.fullPath+" ca-file "+tq(map(o.caFile,"ca")));
+    if(o.clientCertCa&&map(o.clientCertCa,"ca")!==o.clientCertCa) x.push("tmsh modify ltm profile client-ssl "+o.fullPath+" client-cert-ca "+tq(map(o.clientCertCa,"ca")));
+    return x;
+  }
+  if(o.type==="server-ssl"){
+    var y=[], e=o.entries[0];
+    if(e) y.push("tmsh modify ltm profile server-ssl "+o.fullPath+" cert "+tq(map(e.cert,"cert"))+" key "+tq(map(e.key,"key",e.cert))+(e.chain?" chain "+tq(map(e.chain,"chain")):"")+(e.hasPass?" passphrase <PASSPHRASE>":""));
+    if(o.caFile&&map(o.caFile,"ca")!==o.caFile) y.push("tmsh modify ltm profile server-ssl "+o.fullPath+" ca-file "+tq(map(o.caFile,"ca")));
+    return y;
+  }
+  var m=o.entries[0]; return m?["tmsh modify ltm monitor https "+o.fullPath+" cert "+tq(map(m.cert,"cert"))+" key "+tq(map(m.key,"key",m.cert))]:[];
+}
+function renewalCmds(c){
+  var u=S.usage[c.fullPath]||[], objs=[], seen={};
+  u.forEach(function(x){if(!seen[x.obj.fullPath]){seen[x.obj.fullPath]=1;objs.push(x.obj);}});
+  var NEWC="/"+c.partition+"/<NEW_CERT_NAME>", NEWK="/"+c.partition+"/<NEW_KEY_NAME>";
+  var keysOfOld={}; u.forEach(function(x){if(x.role==="cert"&&x.entry&&x.entry.key) keysOfOld[x.entry.key]=1;});
+  var fwd=function(p,kind,certOfKey){
+    if(kind==="key") return certOfKey===c.fullPath?NEWK:p;
+    return p===c.fullPath?NEWC:p;};
+  var back=function(p){return p;};
+  var L=["# Certificate renewal \u2013 "+c.fullPath+"  ("+new Date().toISOString()+")",
+    "# Generated by LXTools Certificate Lifecycle "+VERSION+" \u2013 for lab / debug use only. Review every line.",
+    "# Host: "+(S.meta.host||"n/a")+"  Version: "+(S.meta.version||"n/a"),"",
+    "# 0) Backup",
+    "tmsh save sys ucs /var/local/ucs/pre-cert-renewal-$(date +%Y%m%d-%H%M).ucs","",
+    "# 1) Import the new certificate"+(u.some(function(x){return x.role==="cert";})?" and key":"")+" (files copied to /var/tmp first)",
+    "tmsh install sys crypto cert "+NEWC+" from-local-file /var/tmp/<new-cert>.crt"];
+  if(u.some(function(x){return x.role==="cert";})) L.push("tmsh install sys crypto key "+NEWK+" from-local-file /var/tmp/<new-key>.key   # or: generate CSR/key on the BIG-IP");
+  L.push("tmsh list sys file ssl-cert "+NEWC+" all-properties","","# 2) Switch the referencing objects");
+  if(!objs.length) L.push("# (no client-ssl / server-ssl / HTTPS monitor references found)");
+  objs.forEach(function(o){
+    if(o.entries.some(function(e){return e.hasPass;})) L.push("# NOTE: "+o.fullPath+" uses a key passphrase \u2013 replace <PASSPHRASE> or remove it if the new key has none.");
+    if(o.type==="client-ssl"&&o.entries.length>1) L.push("# NOTE: replace-all-with rewrites all "+o.entries.length+" cert-key-chain entries of "+o.fullPath+"; unchanged entries are repeated as they are.");
+    objCmd(o,fwd).forEach(function(l){L.push(l);});
+  });
+  L.push("","# 3) Verify");
+  objs.forEach(function(o){
+    o.vsObjs.forEach(function(v){var a=vip(v.destination);
+      L.push("echo | openssl s_client -connect "+(a.ip.indexOf(":")>=0?"["+a.ip+"]":a.ip)+":"+(a.port==="any"?"443":a.port)+(o.serverName?" -servername "+o.serverName:c.cn&&c.cn.indexOf("*")<0?" -servername "+c.cn:"")+" -showcerts 2>/dev/null | openssl x509 -noout -subject -issuer -enddate   # "+v.fullPath);});
+  });
+  L.push("","# 4) Save and synchronise (HA)","tmsh save sys config","tmsh run cm config-sync to-group <DEVICE_GROUP>","","# Rollback (restore previous references)");
+  objs.forEach(function(o){objCmd(o,back).forEach(function(l){L.push(l);});});
+  L.push("","# 5) Clean-up after the grace period (only if no other consumer uses them, see Info)","# tmsh delete sys file ssl-cert "+c.fullPath);
+  Object.keys(keysOfOld).forEach(function(k){L.push("# tmsh delete sys file ssl-key "+k);});
+  return L.join("\n");
+}
+function renewalMd(c){
+  var u=S.usage[c.fullPath]||[];
+  var l=["# Change record \u2013 certificate renewal","","Date: "+new Date().toISOString(),"Host: "+(S.meta.host||"n/a")+" ("+(S.meta.version||"n/a")+")","Source: "+S.mode,"",
+    "## Certificate","","| Property | Value |","|---|---|",
+    "| Object | `"+c.fullPath+"` |","| Subject | "+mdc(c.subject)+" |","| Issuer | "+mdc(c.issuer)+" |","| SAN | "+mdc(c.san||"\u2013")+" |",
+    "| Key | "+mdc(c.keyLabel)+" |","| Expires | "+ymd(c.exp)+" ("+c.days+" days) |","",
+    "## Affected objects","","| Object | Type | Role | Virtual servers | Findings |","|---|---|---|---|---|"];
+  if(!u.length) l.push("| \u2013 | \u2013 | \u2013 | \u2013 | not referenced |");
+  u.forEach(function(x){
+    var row=S.rows.filter(function(r){return r.p===x.obj&&(x.entry?r.e===x.entry:true);})[0];
+    l.push("| `"+x.obj.fullPath+"` | "+x.obj.type+" | "+x.role+" | "+(x.obj.vs.map(short).join(", ")||"\u2013")+" | "+(row?row.findings.filter(function(f){return f.sev!=="ok";}).map(function(f){return SEV_LBL[f.sev]+": "+mdc(f.msg);}).join("<br>")||"none":"")+" |");
+  });
+  l.push("","## Preconditions","- [ ] New certificate issued; SANs cover all names: "+(sanDns(c.san).join(", ")||c.cn||"\u2013"),
+    "- [ ] Key type/size meets policy (current: "+c.keyLabel+")","- [ ] Intermediate chain obtained and checked (Deep verify)",
+    "- [ ] Change approved, maintenance window if required","- [ ] UCS backup created","- [ ] HA: changes on one device of the sync group, config-sync afterwards",
+    "- [ ] Dependent systems informed (certificate pinning, mTLS partners, monitoring)","","## Commands (review before use)","","```",renewalCmds(c),"```");
+  return l.join("\n");
+}
+function mdc(s){return String(s==null?"":s).replace(/\|/g,"/").replace(/\n/g," ");}
+
+/* ------------------------------ export ------------------------------ */
+function radio(n){var e=document.querySelector('input[name="'+n+'"]:checked');return e?e.value:"";}
+function exportSet(){
+  var sc=radio("xScope"), withB=$("xBundle").checked;
+  if(sc==="view") return filteredCerts();
+  return S.certs.filter(function(c){
+    if(!withB&&c.isBundle) return false;
+    if(sc==="note") return matchState(c,"note");
+    if(sc==="used") return !!c.useCount;
+    if(sc==="unused") return !c.useCount;
+    return true;}).sort(cmp("exp",true));
+}
+function csvCell(v){ v=String(v==null?"":v);
+  if(/^[=+@\t\r]/.test(v) || /^-(?!\d+$)/.test(v)) v="'"+v;
+  return '"'+v.replace(/"/g,'""')+'"'; }
+function stamp(){var d=new Date(),p=function(n){return (n<10?"0":"")+n;};
+  return d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+"-"+p(d.getHours())+p(d.getMinutes());}
+function safeName(s){return String(s||"bigip").replace(/[^A-Za-z0-9._-]+/g,"_");}
+function certFindings(c){
+  var out=[]; S.rows.forEach(function(r){ if(r.e&&r.e.cert===c.fullPath) r.findings.forEach(function(f){
+    if(f.sev!=="ok"&&f.kind!=="leafexp") out.push(SEV_LBL[f.sev]+" ("+short(r.fullPath)+"): "+f.msg);});});
+  return out;
+}
+function buildExport(){
+  var set=exportSet(), fmt=radio("xFmt"), withMeta=$("xMeta").checked, withF=$("xFind").checked,
+      now=new Date().toISOString(), meta=S.meta||{}, out="", ext="txt", mime="text/plain", count=set.length;
+  if(fmt==="csv"){
+    var lines=[];
+    if(withMeta) lines.push("# host="+(meta.host||"")+"; version="+(meta.version||"")+"; exported="+now+"; source="+S.mode+"; thresholds="+S.thr.crit+"/"+S.thr.warn+"/"+S.thr.note);
+    var hdr=["certificate","partition","commonName","subject","issuer","san","expires","daysLeft","state","key","selfSigned","bundle","objects","virtualServers"];
+    if(withF) hdr.push("findings");
+    lines.push(hdr.join(";"));
+    set.forEach(function(c){
+      var objs={}; (S.usage[c.fullPath]||[]).forEach(function(u){objs[u.obj.fullPath+" ("+u.role+")"]=1;});
+      var r=[c.fullPath,c.partition,c.cn,c.subject,c.issuer,c.san,ymd(c.exp),c.days==null?"":c.days,c.state,c.keyLabel,c.selfSigned?"yes":"no",c.isBundle?"yes":"no",
+        Object.keys(objs).join(", "),Object.keys(c.vs).join(", ")];
+      if(withF) r.push(certFindings(c).join(" | "));
+      lines.push(r.map(csvCell).join(";"));});
+    out="\uFEFF"+lines.join("\r\n"); ext="csv"; mime="text/csv";
+  } else if(fmt==="csvmap"){
+    var paths={}; set.forEach(function(c){paths[c.fullPath]=1;});
+    var rows=S.rows.filter(function(r){return r.e&&(paths[r.e.cert]||paths[r.e.chain]);});
+    var ml=[];
+    if(withMeta) ml.push("# host="+(meta.host||"")+"; version="+(meta.version||"")+"; exported="+now+"; source="+S.mode);
+    ml.push(["object","type","entry","certificate","key","chain","expires","daysLeft","sni","virtualServers","destinations","result"].concat(withF?["findings"]:[]).join(";"));
+    rows.forEach(function(r){var c=S.byPath[r.e.cert];
+      var x=[r.fullPath,r.type,r.entry,r.e.cert,r.e.key,r.e.chain,c?ymd(c.exp):"",r.days==null?"":r.days,r.p.serverName||"",
+        r.p.vs.join(", "),r.p.vsObjs.map(function(v){return v.destination.split("/").pop();}).join(", "),r.sevName];
+      if(withF) x.push(r.findings.filter(function(f){return f.sev!=="ok";}).map(function(f){return SEV_LBL[f.sev]+": "+f.msg;}).join(" | "));
+      ml.push(x.map(csvCell).join(";"));});
+    count=rows.length; out="\uFEFF"+ml.join("\r\n"); ext="csv"; mime="text/csv";
+  } else if(fmt==="json"){
+    var obj={kind:"certlc:export",version:1};
+    if(withMeta) obj.meta={tool:"LXTools Certificate Lifecycle",toolVersion:VERSION,author:"Markus Jupe",notice:"For lab / debug use only",
+      exported:now,source:S.mode,host:meta.host||"",version:meta.version||"",thresholds:S.thr};
+    var keep={}; set.forEach(function(c){keep[c.fullPath]=1;});
+    obj.certificates=S.certs.filter(function(c){return keep[c.fullPath]||radio("xScope")==="all";}).map(function(c){
+      return {fullPath:c.fullPath,name:c.name,partition:c.partition,subject:c.subject,issuer:c.issuer,san:c.san,exp:c.exp,expirationString:c.expStr,
+        keyType:c.keyType,keySize:c.keySize,curve:c.curve,fingerprint:c.fingerprint,serial:c.serial,isBundle:c.isBundle,members:c.members,
+        created:c.created,updated:c.updated};});
+    /* profiles, monitors and virtual servers are exported completely so that the analysis can be reproduced */
+    obj.profiles=S.profiles.map(stripObj); obj.monitors=S.monitors.map(stripObj);
+    obj.virtuals=S.virtuals.map(function(v){return {fullPath:v.fullPath,destination:v.destination,enabled:v.enabled,profiles:v.profiles};});
+    if(withF) obj.findings=S.rows.filter(function(r){return r.sev>0;}).map(function(r){return {object:r.fullPath,entry:r.entry,result:r.sevName,
+      findings:r.findings.map(function(f){return {severity:SEV_LBL[f.sev],message:f.msg};})};});
+    out=JSON.stringify(obj,null,2); ext="json"; mime="application/json"; count=obj.certificates.length;
+  } else {
+    var md=["# TLS certificate lifecycle report","","_Generated by LXTools Certificate Lifecycle "+VERSION+" \u2013 authored by Markus Jupe \u2013 for lab / debug use only._",""];
+    var cs=S.certs.filter(function(c){return !c.isBundle;});
+    if(withMeta) md.push("| | |","|---|---|","| Host | "+mdc(meta.host||"n/a")+" |","| Version | "+mdc(meta.version||"n/a")+" |","| Exported | "+now+" |","| Source | "+S.mode+" |",
+      "| Thresholds (days) | critical \u2264 "+S.thr.crit+", warning \u2264 "+S.thr.warn+", notice \u2264 "+S.thr.note+" |","");
+    md.push("## Summary","","| Metric | Count |","|---|---|");
+    [["Certificates (excl. bundles)",cs.length],["Expired",cs.filter(function(c){return c.state==="expired";}).length],
+     ["Critical",cs.filter(function(c){return c.state==="critical";}).length],["Warning",cs.filter(function(c){return c.state==="warning";}).length],
+     ["Notice",cs.filter(function(c){return c.state==="notice";}).length],["Not referenced",cs.filter(function(c){return !c.useCount;}).length],
+     ["Profile entries with errors",S.rows.filter(function(r){return r.sev===SEV.bad;}).length],["Profile entries with warnings",S.rows.filter(function(r){return r.sev===SEV.warn;}).length]]
+     .forEach(function(x){md.push("| "+x[0]+" | "+x[1]+" |");});
+    md.push("","## Certificates in scope","","| Certificate | CN | Expires | Days | State | Key | Virtual servers |","|---|---|---|---|---|---|---|");
+    set.forEach(function(c){md.push("| `"+c.fullPath+"` | "+mdc(c.cn||"\u2013")+" | "+ymd(c.exp)+" | "+(c.days==null?"\u2013":c.days)+" | "+c.state+" | "+mdc(c.keyLabel)+" | "+(Object.keys(c.vs).map(short).join(", ")||"\u2013")+" |");});
+    if(withF){
+      md.push("","## Chain and configuration findings","","| Object | Entry | Result | Findings |","|---|---|---|---|");
+      var fr=S.rows.filter(function(r){return r.sev>=SEV.warn;}).sort(function(a,b){return b.sev-a.sev;});
+      if(!fr.length) md.push("| \u2013 | \u2013 | \u2013 | no errors or warnings |");
+      fr.forEach(function(r){md.push("| `"+r.fullPath+"` | "+r.entry+" | "+SEV_LBL[r.sevName]+" | "+r.findings.filter(function(f){return f.sev!=="ok";}).map(function(f){return SEV_LBL[f.sev]+": "+mdc(f.msg);}).join("<br>")+" |");});
+      md.push("","_Quick chain check based on names from iControl REST. Confirm critical findings with Deep verify (openssl) before changing the configuration._");
+    }
+    out=md.join("\n")+"\n"; ext="md"; mime="text/markdown";
+  }
+  return {text:out,ext:ext,mime:mime,count:count,filename:"certs_"+safeName(meta.host||S.mode)+"_"+stamp()+"."+ext};
+}
+function stripObj(p){
+  return {fullPath:p.fullPath,type:p.type,parent:p.parent,entries:p.entries.map(function(e){return {name:e.name,cert:e.cert,key:e.key,chain:e.chain,hasPass:e.hasPass};}),
+    caFile:p.caFile,clientCertCa:p.clientCertCa,crlFile:p.crlFile,peerCertMode:p.peerCertMode,serverName:p.serverName,sniDefault:p.sniDefault,
+    authenticateName:p.authenticateName,expireCtl:p.expireCtl,untrustCtl:p.untrustCtl};
+}
+function download(x){
+  var blob=new Blob([x.text],{type:x.mime+";charset=utf-8"}), url=URL.createObjectURL(blob), a=document.createElement("a");
+  a.href=url; a.download=x.filename; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url);},1500);
+  log("Exported "+x.count+" entries \u2192 "+x.filename);
+}
+function copy(t){ if(navigator.clipboard) navigator.clipboard.writeText(t).then(function(){log("Copied to clipboard.");},function(){log("Clipboard not available.");}); }
+
+/* ---------------------------- REST client --------------------------- */
+function api(method,path,body){
+  /* uses the existing BIG-IP Configuration utility session (same origin, cookies) */
+  return fetch(path,{method:method,headers:{"Content-Type":"application/json"},credentials:"same-origin",
+    body:body?JSON.stringify(body):undefined}).then(function(r){
+      return r.text().then(function(t){
+        var j=null; try{j=t?JSON.parse(t):null;}catch(e){}
+        if(!r.ok){var msg=(j&&(j.message||j.errorMessage))||(r.status+" "+r.statusText);
+          if(r.status===401) msg="Not authenticated \u2013 the BIG-IP GUI session is missing or expired. Log in to the Configuration utility and reload this page.";
+          if(r.status===403) msg="Not authorized \u2013 your BIG-IP role does not permit this operation.";
+          var e=new Error(msg); e.status=r.status; throw e;}
+        return j;
+      });
+    });
+}
+function items(path,label,optional){
+  return api("GET",path).then(function(j){return (j&&j.items)||[];},function(e){
+    if(!optional) throw e; log(label+" not loaded: "+e.message); return [];});
+}
+function fetchMeta(){
+  var meta={host:"",version:""};
+  return api("GET","/mgmt/tm/sys/global-settings").then(function(j){meta.host=(j&&j.hostname)||"";},function(){})
+    .then(function(){return api("GET","/mgmt/tm/sys/version");})
+    .then(function(j){
+      try{ var e=j.entries[Object.keys(j.entries)[0]].nestedStats.entries;
+        meta.version=(e.Product?e.Product.description+" ":"")+(e.Version?e.Version.description:"")+(e.Build?" build "+e.Build.description:"");
+      }catch(x){}
+    },function(){}).then(function(){return meta;});
+}
+/* bundle members: inline (expandSubcollections) or via the reference link */
+function loadBundleMembers(certs){
+  var need=certs.filter(function(c){return c.isBundle&&!c.members&&c.linkBundle;});
+  var chain=Promise.resolve();
+  need.forEach(function(c){
+    chain=chain.then(function(){
+      var p=c.linkBundle.replace(/^https?:\/\/[^\/]+/,"").replace(/\?.*$/,"");
+      if(p.indexOf("/mgmt/tm/sys/file/ssl-cert/")!==0) return;
+      return api("GET",p).then(function(j){
+        if(j&&Array.isArray(j.items)) c.members=j.items.map(function(b){return {subject:b.subject||"",issuer:b.issuer||"",exp:epochOf(b),cn:dnCn(b.subject)};});
+      },function(){});
+    });
+  });
+  return chain;
+}
+function loadLive(){
+  var raw={};
+  return items("/mgmt/tm/sys/file/ssl-cert?expandSubcollections=true","Certificates",false)
+    .then(function(x){raw.certs=x; return items("/mgmt/tm/ltm/profile/client-ssl?expandSubcollections=true","Client SSL profiles",true);})
+    .then(function(x){raw.cs=x; return items("/mgmt/tm/ltm/profile/server-ssl","Server SSL profiles",true);})
+    .then(function(x){raw.ss=x; return items("/mgmt/tm/ltm/monitor/https","HTTPS monitors",true);})
+    .then(function(x){raw.mon=x; return items("/mgmt/tm/ltm/virtual?expandSubcollections=true","Virtual servers",true);})
+    .then(function(x){raw.vs=x;
+      var certs=raw.certs.map(normCert);
+      return loadBundleMembers(certs).then(function(){return fetchMeta();}).then(function(meta){
+        setData({certs:certs,profiles:raw.cs.map(function(p){return normProfile(p,"client-ssl");}).concat(raw.ss.map(function(p){return normProfile(p,"server-ssl");})),
+          monitors:raw.mon.map(normMonitor),virtuals:raw.vs.map(normVirtual)},"live",meta);
+        log("Loaded "+certs.length+" certificates/bundles, "+S.profiles.length+" SSL profiles, "+S.virtuals.length+" virtual servers.");
+      });
+    })
+    .then(function(){
+      return api("GET",WORKER).then(function(j){S.verifyAvailable=!!(j&&j.verify);
+        log(S.verifyAvailable?"Deep verify available ("+(j.openssl||"openssl")+").":"Worker reachable, openssl not available.");})
+      .catch(function(){S.verifyAvailable=false;log("Worker not reachable \u2013 Deep verify disabled.");});
+    }).then(function(){renderDetail();});
+}
+function setData(d,mode,meta){
+  S.certs=d.certs; S.profiles=d.profiles; S.monitors=d.monitors; S.virtuals=d.virtuals;
+  S.meta=meta||{}; S.sel=null; S.verify={}; S.kpi="";
+  setMode(mode); fillPartitions(); renderAll();
+}
+function reload(){
+  $("sessBanner").classList.add("hidden");
+  $("stats").textContent="Loading certificates, profiles and virtual servers\u2026";
+  return loadLive().catch(function(e){
+    if(S.mode!=="import"){ setData({certs:[],profiles:[],monitors:[],virtuals:[]},"none",{}); }
+    var b=$("sessBanner"); b.textContent="Could not load data: "+e.message; b.classList.remove("hidden"); log("Load failed: "+e.message);
+  });
+}
+function runVerify(btn){
+  var cert=btn.getAttribute("data-cert"), chain=btn.getAttribute("data-chain"), type=btn.getAttribute("data-type");
+  var trust=$("vTrust").value, k=cert+"|"+chain;
+  btn.disabled=true; btn.textContent="Verifying\u2026";
+  api("POST",WORKER,{action:"verify",cert:cert,chain:chain,trust:trust,
+      purpose:type==="client-ssl"?"sslserver":type==="server-ssl"||type==="monitor"?"sslclient":""})
+    .then(function(r){S.verify[k]=r; log("Deep verify "+short(cert)+": trust "+(r.trustVerify&&r.trustVerify.ok?"OK":"FAILED")+(r.chainVerify?", chain "+(r.chainVerify.ok?"OK":"FAILED"):""));},
+      function(e){S.verify[k]={error:e.message}; log("Deep verify failed: "+e.message);})
+    .then(function(){renderDetail();});
+}
+
+/* ------------------------------ import ------------------------------ */
+function parseImport(txt){
+  txt=txt.trim(); if(!txt) throw new Error("Nothing to import.");
+  var j=JSON.parse(txt);
+  if(j&&j.kind==="certlc:export"){
+    var m=j.meta||{};
+    return {data:{certs:(j.certificates||[]).map(normCert),profiles:(j.profiles||[]).map(function(p){return normProfile(p,p.type);}),
+      monitors:(j.monitors||[]).map(normMonitor),virtuals:(j.virtuals||[]).map(normVirtual)},
+      meta:{host:m.host||"",version:m.version||"",exported:m.exported||""}};
+  }
+  var arr=Array.isArray(j)?j:(j&&j.items);
+  if(!arr) throw new Error("Unknown format: expected this tool's JSON export or an ssl-cert collection.");
+  if(arr.length && !("expirationDate" in arr[0]) && !("expirationString" in arr[0]) && !("subject" in arr[0]))
+    throw new Error("Items do not look like sys file ssl-cert objects.");
+  return {data:{certs:arr.map(normCert),profiles:[],monitors:[],virtuals:[]},meta:{}};
+}
+
+/* ------------------------------ events ------------------------------ */
+function setView(v){
+  document.querySelectorAll(".subbar button").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-view")===v);});
+  $("viewMain").classList.toggle("hidden",v!=="certs"&&v!=="profiles");
+  $("viewCerts").classList.toggle("hidden",v!=="certs"); $("viewProfiles").classList.toggle("hidden",v!=="profiles");
+  $("viewExport").classList.toggle("hidden",v!=="export"); $("viewInfo").classList.toggle("hidden",v!=="info");
+  $("crumbView").textContent={certs:"Certificates",profiles:"SSL Profiles",export:"Export",info:"Info"}[v];
+}
+document.querySelectorAll(".subbar button").forEach(function(b){b.addEventListener("click",function(){setView(b.getAttribute("data-view"));});});
+["q","part","fStat","fUse","fBundle"].forEach(function(id){$(id).addEventListener("input",function(){if(id==="fStat"){S.kpi="";renderKpis();} renderTable();});});
+["pq","pType","pSev","pVs"].forEach(function(id){$(id).addEventListener("input",renderProfiles);});
+document.querySelectorAll("th[data-sort]").forEach(function(th){th.addEventListener("click",function(){
+  var k=th.getAttribute("data-sort"); if(S.sort===k) S.asc=!S.asc; else {S.sort=k;S.asc=true;} renderTable();});});
+document.querySelectorAll("th[data-psort]").forEach(function(th){th.addEventListener("click",function(){
+  var k=th.getAttribute("data-psort"); if(S.psort===k) S.pasc=!S.pasc; else {S.psort=k;S.pasc=k!=="sev";} renderProfiles();});});
+$("kpis").addEventListener("click",function(e){var b=e.target.closest("[data-kpi]"); if(!b) return;
+  var k=b.getAttribute("data-kpi"); S.kpi=S.kpi===k?"":k; $("fStat").value="";
+  renderKpis(); renderTable();});
+$("stats").addEventListener("click",function(e){if(e.target.id==="kpiClear"){e.preventDefault();S.kpi="";renderKpis();renderTable();}});
+$("timeline").addEventListener("click",function(e){var c=e.target.closest("[data-tl]"); if(!c) return;
+  var col=S.tlCols[Number(c.getAttribute("data-tl"))];
+  $("fStat").value="";
+  if(col.key==="expired"){S.kpi="expired";}
+  else {S.kpi="month"; S.month=col;}
+  S.sort="days"; S.asc=true; renderKpis(); renderTable(); log("Filter: "+(col.key==="expired"?"expired":"expiring in "+col.lbl));});
+$("tbody").addEventListener("click",function(e){var tr=e.target.closest("tr[data-c]"); if(!tr) return;
+  S.sel={t:"c",id:tr.getAttribute("data-c")}; renderTable(); renderDetail();});
+$("ptbody").addEventListener("click",function(e){var tr=e.target.closest("tr[data-r]"); if(!tr) return;
+  S.sel={t:"p",id:tr.getAttribute("data-r")}; renderProfiles(); renderDetail();});
+$("upcoming").addEventListener("click",function(e){var it=e.target.closest("[data-c]"); if(!it) return;
+  S.sel={t:"c",id:it.getAttribute("data-c")}; setView("certs"); renderTable(); renderDetail();});
+$("detail").addEventListener("click",function(e){
+  var g=e.target.getAttribute("data-goto"), r=e.target.getAttribute("data-row");
+  if(g){e.preventDefault(); if(S.byPath[g]){S.sel={t:"c",id:g}; setView("certs"); renderTable(); renderDetail();} return;}
+  if(r!=null){e.preventDefault(); S.sel={t:"p",id:r}; setView("profiles"); renderProfiles(); renderDetail(); return;}
+  if(e.target.id==="vRun"){runVerify(e.target);return;}
+  if(e.target.id==="dRenew"||e.target.id==="dTmsh"){
+    var c=S.byPath[S.sel.id]; if(!c) return;
+    var t=e.target.id==="dRenew"?renewalMd(c):renewalCmds(c), o=$("dOut");
+    o.textContent=t; o.classList.remove("hidden"); copy(t); log((e.target.id==="dRenew"?"Renewal record":"tmsh commands")+" for "+short(c.fullPath)+" generated.");
+  }
+});
+$("btnReload").addEventListener("click",reload);
+
+$("xPreview").addEventListener("click",function(){var x=buildExport(),o=$("xOut");
+  o.textContent=x.text.length>200000?x.text.slice(0,200000)+"\n\u2026 (preview truncated)":x.text; o.classList.remove("hidden");
+  $("xInfo").textContent=x.count+" entries \u00B7 "+x.filename;});
+$("xDownload").addEventListener("click",function(){var x=buildExport(); download(x); $("xInfo").textContent="Downloaded "+x.filename;});
+$("xCopy").addEventListener("click",function(){var x=buildExport(); copy(x.text); $("xInfo").textContent="Copied "+x.count+" entries";});
+
+$("btnImport").addEventListener("click",function(){$("iErr").textContent="";openDlg($("dlgImport"));});
+$("iCancel").addEventListener("click",function(){$("dlgImport").close();});
+$("iFile").addEventListener("change",function(){var f=this.files[0]; if(!f) return;
+  var r=new FileReader(); r.onload=function(){$("iText").value=r.result;}; r.readAsText(f);});
+$("iOk").addEventListener("click",function(){
+  try{ var res=parseImport($("iText").value);
+    setData(res.data,"import",res.meta); log("Imported "+S.certs.length+" certificates."); $("dlgImport").close(); $("iText").value="";
+  }catch(e){$("iErr").textContent=e.message;}
+});
+
+function showThr(){ $("tCrit").value=S.thr.crit; $("tWarn").value=S.thr.warn; $("tNote").value=S.thr.note; $("tErr").textContent=""; openDlg($("dlgThr")); }
+$("btnThresholds").addEventListener("click",showThr);
+$("tCancel").addEventListener("click",function(){$("dlgThr").close();});
+$("tReset").addEventListener("click",function(){$("tCrit").value=DEF_THR.crit;$("tWarn").value=DEF_THR.warn;$("tNote").value=DEF_THR.note;});
+$("tOk").addEventListener("click",function(){
+  var t={crit:parseInt($("tCrit").value,10),warn:parseInt($("tWarn").value,10),note:parseInt($("tNote").value,10)};
+  if(!(t.crit>0&&t.warn>=t.crit&&t.note>=t.warn&&t.note<=3650)){$("tErr").textContent="Required: 0 < critical \u2264 warning \u2264 notice \u2264 3650.";return;}
+  S.thr=t; saveThr(t); $("dlgThr").close(); renderAll(); log("Thresholds set to "+t.crit+"/"+t.warn+"/"+t.note+" days.");
+});
+
+/* embedded in BIG-IP GUI (Applications LX iframe)? */
+var embedded=false; try{ embedded = window.self!==window.top; }catch(e){ embedded=true; }
+if(embedded){ document.documentElement.classList.add("embedded"); $("btnPopout").classList.remove("hidden"); }
+$("btnPopout").addEventListener("click",function(){ window.open(location.href.split("#")[0],"_blank","noopener"); });
+function openDlg(d){ d.showModal(); if(embedded){ try{ d.style.top=(window.scrollY+40)+"px"; }catch(e){} } }
+
+/* init */
+$("infoVer").textContent=VERSION;
+setMode("none"); renderAll(); reload();
+})();
+</script>
+</body>
+</html>
